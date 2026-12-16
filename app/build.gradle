@@ -6,6 +6,13 @@ def keystorePropertiesFile= project.file("keystore.properties")
 def keystoreProperties = new Properties()
 keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
+def secretsPropertiesFile = rootProject.file("secrets.properties")
+def secrets = new Properties()
+if (secretsPropertiesFile.exists()) {
+    secretsPropertiesFile.withInputStream { secrets.load(it) }
+}
+def secret = { String key -> secrets.getProperty(key, "") }
+
 android {
     compileSdk 36
     signingConfigs {
@@ -20,6 +27,7 @@ android {
     buildFeatures {
         viewBinding true
         compose true
+        buildConfig true
     }
 
 
@@ -31,6 +39,10 @@ android {
         versionCode 1
         versionName "1.0"
         multiDexEnabled true
+
+        buildConfigField "String", "WINGIFY_SDK_KEY", "\"${secret('WINGIFY_SDK_KEY')}\""
+        buildConfigField "String", "FLAGSHIP_ENV_ID", "\"${secret('FLAGSHIP_ENV_ID')}\""
+        buildConfigField "String", "FLAGSHIP_API_KEY", "\"${secret('FLAGSHIP_API_KEY')}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         viewBinding {

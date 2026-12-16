@@ -1,6 +1,8 @@
 package com.abtasty.flagship.model
 
 import com.abtasty.flagship.visitor.VisitorDelegate
+import com.abtasty.flagship.wingify.WingifyExposureHandle
+import com.abtasty.flagship.wingify.exposeWingifyFlag
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,10 +28,18 @@ class FlagCollection(private val visitor: VisitorDelegate, private val flagMap: 
     }
 
     /**
-     * Expose all the flags in the collection. Only the ones whose value has been consumed will be exposed.
+     * Expose all the flags in the collection.
+     * AB Tasty flags require a prior [Flag.value] call.
+     * Wingify flags always call `contextExposed()` for each key in the collection.
      */
     fun exposeAll() {
-        flagMap.values.forEach { it.visitorExposed() }
+        flagMap.values.forEach { flag ->
+            if (visitor.wingifyFeatureKeys.contains(flag.key)) {
+                exposeWingifyFlag(visitor, flag.key)
+            } else {
+                flag.visitorExposed()
+            }
+        }
     }
 
     /**
@@ -53,8 +63,12 @@ class FlagCollection(private val visitor: VisitorDelegate, private val flagMap: 
     fun toJSON(): JSONObject {
         val result = JSONObject()
         flagMap.values.forEach {
+            val resolvedValue = when {
+                visitor.wingifyFeatureKeys.contains(it.key) -> visitor.wingifyFlags[it.key]?.value
+                else -> visitor.flags[it.key]?.value
+            }
             val hex = JSONObject()
-                .put("v", visitor.flags[it.key]?.value ?: JSONObject.NULL)
+                .put("v", resolvedValue ?: JSONObject.NULL)
             result.put(
                 it.key, it.metadata().toJson()
                     .put("key", it.key)

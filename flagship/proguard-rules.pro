@@ -64,3 +64,8 @@
 # -keep public class * implements mypackage.MyInterface
 
 -dontwarn java.lang.invoke.StringConcatFactory
+
+# Wingify FME SDK (public API used by dual-engine bridge)
+-keep class com.wingify.** { *; }
+-dontwarn com.wingify.**
+-dontwarn fme.**

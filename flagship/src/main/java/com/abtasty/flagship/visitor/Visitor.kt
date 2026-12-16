@@ -9,6 +9,7 @@ import com.abtasty.flagship.model.FlagCollection
 import com.abtasty.flagship.utils.FlagStatus
 import com.abtasty.flagship.utils.FlagshipContext
 import com.abtasty.flagship.utils.OnFlagStatusChanged
+import com.abtasty.flagship.wingify.WingifyVisitorOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,8 @@ import java.util.*
  * Flagship visitor representation.
  */
 class Visitor(internal val configManager: ConfigManager, visitorId: String, isAuthenticated: Boolean,
-    hasConsented: Boolean, context: HashMap<String, Any>?, onFlagStatusChanged: OnFlagStatusChanged? = null) : IVisitor {
+    hasConsented: Boolean, context: HashMap<String, Any>?, onFlagStatusChanged: OnFlagStatusChanged? = null,
+    wingifyOptions: WingifyVisitorOptions? = null) : IVisitor {
 
     /**
      * Specify if how Flagship SDK should handle the newly create visitor instance.
@@ -41,7 +43,7 @@ class Visitor(internal val configManager: ConfigManager, visitorId: String, isAu
         NEW_INSTANCE
     }
 
-    internal val delegate: VisitorDelegate = VisitorDelegate(configManager, visitorId, isAuthenticated, hasConsented, context, onFlagStatusChanged)
+    internal val delegate: VisitorDelegate = VisitorDelegate(configManager, visitorId, isAuthenticated, hasConsented, context, onFlagStatusChanged, wingifyOptions)
 
     /**
      * This class represents a Visitor builder.
@@ -52,6 +54,7 @@ class Visitor(internal val configManager: ConfigManager, visitorId: String, isAu
         private var isAuthenticated = false
         private var context: HashMap<String, Any>? = null
         private var onFlagStatusChanged: OnFlagStatusChanged? = null
+        private var wingifyOptions: WingifyVisitorOptions? = null
 
         /**
          * Specify if the visitor is authenticated or anonymous.
@@ -88,6 +91,15 @@ class Visitor(internal val configManager: ConfigManager, visitorId: String, isAu
         }
 
         /**
+         * Wingify-only visitor fields (device-id, bucketing seed, post-seg).
+         * Shared Flagship [context] is still dumped into Wingify `customVariables`.
+         */
+        fun wingifyOptions(wingifyOptions: WingifyVisitorOptions): Builder {
+            this.wingifyOptions = wingifyOptions
+            return this
+        }
+
+        /**
          * Create a new visitor.
          *
          * @param retainInstance set to true to retain the newly created visitor as a single instance within Flagship. Use Flagship.getVisitor() to retrieve this instance. (Default is true)
@@ -95,7 +107,7 @@ class Visitor(internal val configManager: ConfigManager, visitorId: String, isAu
          * @return The newly created Visitor
          */
         fun build(): Visitor {
-            val visitor = Visitor(configManager, visitorId, isAuthenticated, hasConsented, context, onFlagStatusChanged)
+            val visitor = Visitor(configManager, visitorId, isAuthenticated, hasConsented, context, onFlagStatusChanged, wingifyOptions)
             if (instanceType == Instance.SINGLE_INSTANCE)
                 Flagship.setSingleVisitorInstance(visitor)
             return visitor

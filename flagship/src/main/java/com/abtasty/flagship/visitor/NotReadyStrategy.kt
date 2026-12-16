@@ -16,7 +16,7 @@ class NotReadyStrategy(val visitorDelegate: VisitorDelegate) : DefaultStrategy(v
         return Flagship.coroutineScope().async { this@NotReadyStrategy } //do nothing
     }
 
-    override fun <T> getVisitorFlagValue(key: String, defaultValue: T?, valueConsumedTimestamp: Long, visitorExposed: Boolean): T? {
+    override fun <T> getVisitorFlagValue(key: String, defaultValue: T?, valueConsumedTimestamp: Long, visitorExposed: Boolean, variableKey: String?): T? {
         logMethodDeactivatedError(FlagshipLogManager.Tag.FLAG_VALUE, "Flag[$key].value()")
         return defaultValue
     }

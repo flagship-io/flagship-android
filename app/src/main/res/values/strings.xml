@@ -17,6 +17,7 @@
     <string name="fragment_config_timeout">Timeout :</string>
     <string name="fragment_config_polling">Polling interval :</string>
     <string name="fragment_config_start">Start</string>
+    <string name="fragment_config_dual_sdk_e2e">Dual SDK E2E (AB Tasty + Wingify)</string>
     <string name="fragment_config_visitor_id">Visitor id :</string>
     <string name="fragment_config_visitor_authenticated">Authenticated :</string>
     <string name="fragment_config_visitor_context">Visitor context :</string>
@@ -118,7 +119,7 @@
         dictum libero quis erat maximus, vitae volutpat diam dignissim.
     </string>
     <string name="next_activity">Next activity</string>
-    <string name="title_activity_main3">MainActivity3</string>
+    <string name="title_activity_main3">Dual SDK E2E</string>
 
 
 </resources>

@@ -34,6 +34,10 @@ class FlagshipConstants {
             val FLAG_METADATA_ERROR = " Empty metadata will be returned."
             val FLAG_EXPOSED_ERROR = " Visitor exposure wont be sent."
             val FLAG_VALUE_ERROR = " Default value will be returned."
+            val FLAG_WINGIFY_MULTI_VARIABLE_ERROR =
+                "Flag `%s` has multiple Wingify variables [%s]. Pass a variable key, e.g. value(\"variableKey\", defaultValue)."
+            val FLAG_WINGIFY_VARIABLE_VALUE_NOT_FOUND =
+                "For the visitor %s, no value was found for flag `%s` variable `%s`. Therefore, the default value %s has been returned."
 
 //            val FLAG_VALUE_ERROR = "Default value will be returned for flag '%s': "
 //            val FLAG_USER_EXPOSITION_ERROR = "Visitor exposition for Flag '%s' wont be sent: "

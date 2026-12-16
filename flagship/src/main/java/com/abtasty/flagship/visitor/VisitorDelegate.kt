@@ -10,7 +10,9 @@ import com.abtasty.flagship.utils.FlagshipConstants
 import com.abtasty.flagship.utils.FlagshipLogManager
 import com.abtasty.flagship.utils.LogManager
 import com.abtasty.flagship.utils.OnFlagStatusChanged
-import com.abtasty.flagship.utils.Utils
+import com.abtasty.flagship.wingify.WingifyExposureHandle
+import com.abtasty.flagship.wingify.WingifyVisitorOptions
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -22,7 +24,8 @@ import java.util.concurrent.ConcurrentMap
 class VisitorDelegate(
     internal val configManager: ConfigManager, visitorId: String?, isAuthenticated: Boolean, hasConsented: Boolean,
     context: HashMap<String, Any>?,
-    var onFlagStatusChanged: OnFlagStatusChanged? = null
+    var onFlagStatusChanged: OnFlagStatusChanged? = null,
+    var wingifyOptions: WingifyVisitorOptions? = null
 ) {
 
     var sessionId: String = UUID.randomUUID().toString()
@@ -31,6 +34,13 @@ class VisitorDelegate(
     var visitorContext: ConcurrentMap<String, Any> = ConcurrentHashMap()
     var hasVisitorContextChanged = true
     var flags: ConcurrentMap<String, _Flag> = ConcurrentHashMap()
+    /** Modifications evaluated via Wingify during `fetchFlags` (enabled features only). */
+    var wingifyFlags: ConcurrentMap<String, _Flag> = ConcurrentHashMap()
+    /** All Wingify feature keys from settings (including disabled). Used so getFlag prefers Wingify over ABTasty. */
+    var wingifyFeatureKeys: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap())
+    /** Deferred Wingify exposure handles from `fetchFlags` (for `contextExposed`). */
+    var wingifyGetFlags: ConcurrentMap<String, WingifyExposureHandle> = ConcurrentHashMap()
     var activatedVariations = ConcurrentLinkedQueue<String>()
     var hasConsented: Boolean
     var isAuthenticated: Boolean

@@ -30,7 +30,7 @@ class PanicStrategy(val visitorDelegate: VisitorDelegate) : DefaultStrategy(visi
 
     // Call default strategy fetchFlags
 
-    override fun <T> getVisitorFlagValue(key: String, defaultValue: T?, valueConsumedTimestamp: Long, visitorExposed: Boolean): T? {
+    override fun <T> getVisitorFlagValue(key: String, defaultValue: T?, valueConsumedTimestamp: Long, visitorExposed: Boolean, variableKey: String?): T? {
         logMethodDeactivatedError(FlagshipLogManager.Tag.FLAG_VALUE, "Flag[$key].value()")
         return defaultValue
     }

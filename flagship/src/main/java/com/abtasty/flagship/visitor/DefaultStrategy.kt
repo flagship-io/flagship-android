@@ -25,6 +25,10 @@ import com.abtasty.flagship.utils.FlagshipContext
 import com.abtasty.flagship.utils.FlagshipLogManager
 import com.abtasty.flagship.utils.LogManager
 import com.abtasty.flagship.utils.Utils
+import com.abtasty.flagship.wingify.WingifyFlagPrefetcher
+import com.abtasty.flagship.wingify.WingifyHitMapper
+import com.abtasty.flagship.wingify.WingifyInitCoordinator
+import com.abtasty.flagship.wingify.exposeWingifyFlag
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,6 +38,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -116,9 +121,12 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
                     visitor.updateFlags(flags)
                     visitor.hasVisitorContextChanged = false
                     visitor.logVisitor(FlagshipLogManager.Tag.FLAGS_FETCH)
+                    // Wingify prefetch before completing fetch (same ordering as iOS)
+                    prefetchWingifyFlags()
                     visitor.updateFlagsStatus(if (decisionManager.panic) FlagStatus.PANIC else FlagStatus.FETCHED, FetchFlagsRequiredStatusReason.NONE)
                     sendTroubleShootingHit(TroubleShooting.Factory.VISITOR_FETCH_CAMPAIGNS)
                 } ?: also {
+                    clearWingifyStores()
                     visitor.updateFlagsStatus(FlagStatus.FETCH_REQUIRED, FetchFlagsRequiredStatusReason.FLAGS_FETCHING_ERROR)
                 }
                 visitor.getStrategy().cacheVisitor()
@@ -128,16 +136,52 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
         }
     }
 
-    override fun sendContextRequest() {
-        sendHit(Segment(visitor.visitorId, visitor.getContext()))
+    private suspend fun prefetchWingifyFlags() {
+        if (!WingifyInitCoordinator.isConfigured || !visitor.hasConsented) {
+            clearWingifyStores()
+            return
+        }
+        try {
+            val result = WingifyFlagPrefetcher.evaluateAllFeatures(visitor)
+            visitor.wingifyFeatureKeys.clear()
+            visitor.wingifyFeatureKeys.addAll(result.featureKeys)
+            visitor.wingifyFlags.clear()
+            visitor.wingifyFlags.putAll(result.flags)
+            visitor.wingifyGetFlags.clear()
+            visitor.wingifyGetFlags.putAll(result.exposureHandles)
+        } catch (e: Exception) {
+            clearWingifyStores()
+            FlagshipLogManager.log(
+                FlagshipLogManager.Tag.FLAGS_FETCH,
+                LogManager.Level.ERROR,
+                "Wingify prefetch failed: ${e.message}"
+            )
+        }
+    }
+
+    private fun clearWingifyStores() {
+        visitor.wingifyFlags.clear()
+        visitor.wingifyFeatureKeys.clear()
+        visitor.wingifyGetFlags.clear()
+    }
+
+    /**
+     * Resolves a flag: Wingify first when the key was in Wingify settings, otherwise ABTasty `flags`.
+     * Wingify-known disabled keys return null (no ABTasty fallback).
+     */
+    private fun resolveFlag(key: String): _Flag? {
+        if (visitor.wingifyFeatureKeys.contains(key)) {
+            return visitor.wingifyFlags[key]
+        }
+        return visitor.flags[key]
     }
 
     fun <T : Any?> getVisitorFlag(key: String, defaultValue: T?, valueConsumedTimestamp: Long): _Flag {
-        visitor.flags[key]?.let { flag ->
+        resolveFlag(key)?.let { flag ->
             try {
                 if (valueConsumedTimestamp < 0)
                     throw FlagshipConstants.Exceptions.Companion.FlagValueNotConsumedCallException(key)
-                val castValue = (flag.value ?: defaultValue)
+                val castValue = flag.value ?: defaultValue
                 if (defaultValue == null || castValue == null || castValue.javaClass == defaultValue.javaClass)
                     return flag
                 else {
@@ -160,14 +204,61 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
         key: String,
         defaultValue: T?,
         valueConsumedTimestamp: Long,
-        visitorExposed: Boolean
+        visitorExposed: Boolean,
+        variableKey: String?
     ): T? {
         try {
-            val flag = getVisitorFlag(key, defaultValue, valueConsumedTimestamp)
+            if (valueConsumedTimestamp < 0)
+                throw FlagshipConstants.Exceptions.Companion.FlagValueNotConsumedCallException(key)
+            val flag = resolveFlag(key)
+                ?: throw FlagshipConstants.Exceptions.Companion.FlagNotFoundException(key)
             checkOutDatedFlags(FlagshipLogManager.Tag.FLAG_VALUE, key)
+
+            val isWingify = flag.metadata.campaignType == "wingify"
+            val wingifyVariables = flag.wingifyVariables
+
+            if (isWingify && variableKey.isNullOrBlank() && wingifyVariables.size > 1) {
+                FlagshipLogManager.log(
+                    FlagshipLogManager.Tag.FLAG_VALUE,
+                    LogManager.Level.WARNING,
+                    FlagshipConstants.Errors.FLAG_WINGIFY_MULTI_VARIABLE_ERROR.format(
+                        key,
+                        wingifyVariables.keys.joinToString()
+                    )
+                )
+                // iOS still exposes before returning the default: the default is what the user saw.
+                if (visitorExposed)
+                    visitor.getStrategy().sendVisitorExposition(key, defaultValue, valueConsumedTimestamp)
+                return defaultValue
+            }
+
             if (visitorExposed)
                 visitor.getStrategy().sendVisitorExposition(key, defaultValue, valueConsumedTimestamp)
-            return (flag.value ?: defaultValue) as T?
+
+            val useWingifyVariable = !variableKey.isNullOrBlank() && isWingify
+
+            val resolvedValue: Any? = if (useWingifyVariable) {
+                resolveWingifyVariable(flag, variableKey!!.trim())
+            } else {
+                flag.value
+            }
+
+            if (useWingifyVariable && resolvedValue == null) {
+                FlagshipLogManager.log(
+                    FlagshipLogManager.Tag.FLAG_VALUE,
+                    LogManager.Level.ALL,
+                    FlagshipConstants.Errors.FLAG_WINGIFY_VARIABLE_VALUE_NOT_FOUND.format(
+                        visitor.visitorId,
+                        key,
+                        variableKey!!.trim(),
+                        defaultValue
+                    )
+                )
+            }
+
+            val castValue = resolvedValue ?: defaultValue
+            castFlagValue(castValue, defaultValue)?.let { return it }
+            throw FlagshipConstants.Exceptions.Companion.FlagTypeException(key, castValue, defaultValue)
         } catch (e: Exception) {
             when (e) {
                 is FlagshipConstants.Exceptions.Companion.FlagValueNotConsumedCallException -> {
@@ -190,9 +281,105 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
         return defaultValue
     }
 
+    /**
+     * Wingify variable lookup, with the iOS fallback to the primary value: a variable key equal to
+     * the feature key, or a feature with at most one variable, resolves to the primary value.
+     */
+    private fun resolveWingifyVariable(flag: _Flag, variableKey: String): Any? {
+        flag.wingifyVariables[variableKey]?.let { return it }
+        return if (variableKey == flag.key || flag.wingifyVariables.size <= 1) flag.value else null
+    }
+
+    /**
+     * Casts a resolved value to [T], bridging the type differences between engines:
+     * Gson yields `Long`/`Double` and `LinkedTreeMap`, org.json yields `Integer`/`JSONObject`.
+     */
+    @Suppress("unchecked_cast")
+    private fun <T : Any?> castFlagValue(value: Any?, defaultValue: T?): T? {
+        if (value == null) return defaultValue
+        if (defaultValue == null) return value as? T
+        if (value.javaClass == defaultValue.javaClass) return value as T
+
+        // Numbers: only when the value survives the conversion unchanged, mirroring Swift's
+        // `as? T` (NSNumber) which returns nil for 99.5 read as Int instead of truncating.
+        if (value is Number && defaultValue is Number) {
+            return convertNumber(value, defaultValue) as? T
+        }
+
+        // A JSON object/array delivered as text (dashboard JSON variables) is parsed first,
+        // as iOS does inside the same cast.
+        if (value is String && (defaultValue is Map<*, *> || defaultValue is List<*>)) {
+            parseJsonString(value)?.let { return castFlagValue(it, defaultValue) }
+        }
+
+        // JSON objects / arrays: org.json (ABTasty) or Gson maps (Wingify), against a Map/List default
+        val map = value.toMapOfAny()
+        if (map != null && defaultValue is Map<*, *>) return map as? T
+        val list = value.toListOfAny()
+        if (list != null && defaultValue is List<*>) return list as? T
+
+        return null
+    }
+
+    /**
+     * Reinterprets [value] as the same numeric type as [defaultValue], returning null when that
+     * loses information (`99.5` → `Int`, `Long.MAX_VALUE` → `Int`). Swift's `as? T` on NSNumber
+     * behaves this way, so parity requires refusing rather than truncating.
+     */
+    private fun convertNumber(value: Number, defaultValue: Number): Number? {
+        val asDouble = value.toDouble()
+        if (!asDouble.isFinite()) return null
+        val converted: Number = when (defaultValue) {
+            is Int -> asDouble.toInt()
+            is Long -> asDouble.toLong()
+            is Short -> asDouble.toInt().toShort()
+            is Byte -> asDouble.toInt().toByte()
+            is Float -> asDouble.toFloat()
+            is Double -> asDouble
+            else -> return value
+        }
+        // Round-trip check: reject any conversion that changed the value.
+        return if (converted.toDouble() == asDouble) converted else null
+    }
+
+    private fun parseJsonString(raw: String): Any? {
+        val trimmed = raw.trim()
+        val isJson = (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+            (trimmed.startsWith("[") && trimmed.endsWith("]"))
+        if (!isJson) return null
+        return try {
+            when {
+                trimmed.startsWith("{") -> JSONObject(trimmed).toMapOfAny()
+                else -> JSONArray(trimmed).toListOfAny()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun Any.toMapOfAny(): LinkedHashMap<String, Any>? = when (this) {
+        is JSONObject -> LinkedHashMap<String, Any>().apply {
+            for (k in keys()) opt(k)?.let { put(k, it) }
+        }
+        is Map<*, *> -> LinkedHashMap<String, Any>().apply {
+            for ((k, v) in this@toMapOfAny) {
+                if (v != null) put(k.toString(), v)
+            }
+        }
+        else -> null
+    }
+
+    private fun Any.toListOfAny(): ArrayList<Any>? = when (this) {
+        is JSONArray -> ArrayList<Any>().apply {
+            for (i in 0 until length()) opt(i)?.let { add(it) }
+        }
+        is List<*> -> ArrayList(filterNotNull())
+        else -> null
+    }
+
     override fun getVisitorFlagMetadata(key: String): FlagMetadata? {
         try {
-            visitor.flags[key]?.let { return it.metadata }
+            resolveFlag(key)?.let { return it.metadata }
             throw FlagshipConstants.Exceptions.Companion.FlagNotFoundException(key)
         } catch (e: Exception) {
             logFlagError(FlagshipLogManager.Tag.FLAG_METADATA, e, FlagshipConstants.Errors.FLAG_METADATA_ERROR)
@@ -201,6 +388,29 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
     }
 
     override fun <T> sendVisitorExposition(key: String, defaultValue: T?, valueConsumedTimestamp: Long) {
+        if (visitor.wingifyFeatureKeys.contains(key)) {
+            // No `value()` gate: Wingify exposures are deferred impressions (exposeAll, visitorExposed()
+            // straight after fetchFlags, holdout/disabled stubs) and need no local value consumption.
+            try {
+                checkOutDatedFlags(FlagshipLogManager.Tag.FLAG_VISITOR_EXPOSED, key)
+                val exposed = exposeWingifyFlag(visitor, key)
+                FlagshipLogManager.log(
+                    FlagshipLogManager.Tag.FLAG_VISITOR_EXPOSED,
+                    if (exposed) LogManager.Level.INFO else LogManager.Level.DEBUG,
+                    if (exposed)
+                        "Wingify exposeResult sent for flag `$key`."
+                    else
+                        "Wingify exposeResult no-op for flag `$key`."
+                )
+            } catch (e: Exception) {
+                logFlagError(
+                    FlagshipLogManager.Tag.FLAG_VISITOR_EXPOSED,
+                    e,
+                    FlagshipConstants.Errors.FLAG_EXPOSED_ERROR
+                )
+            }
+            return
+        }
         try {
                 val flag = getVisitorFlag(key, defaultValue, valueConsumedTimestamp)
                 checkOutDatedFlags(FlagshipLogManager.Tag.FLAG_VISITOR_EXPOSED, key)
@@ -244,8 +454,20 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
     override fun getFlags(): FlagCollection {
         checkOutDatedFlags(FlagshipLogManager.Tag.GET_FLAGS)
         val initFlagMap = HashMap<String, Flag>()
+        // ABTasty first, then Wingify overwrites overlapping keys
         visitor.flags.forEach { e -> initFlagMap[e.key] = Flag(visitor, e.key) }
+        visitor.wingifyFlags.forEach { e -> initFlagMap[e.key] = Flag(visitor, e.key) }
+        // Include Wingify-known keys that were disabled (so they appear as NOT_FOUND handles)
+        visitor.wingifyFeatureKeys.forEach { key ->
+            if (!initFlagMap.containsKey(key)) {
+                initFlagMap[key] = Flag(visitor, key)
+            }
+        }
         return FlagCollection(visitor, initFlagMap)
+    }
+
+    override fun sendContextRequest() {
+        sendHit(Segment(visitor.visitorId, visitor.getContext()))
     }
 
     override fun sendConsentRequest() {
@@ -257,8 +479,13 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
     }
 
     override fun <T> sendHit(hit: Hit<T>) {
+        hit.withVisitorIds(visitor.visitorId, visitor.anonymousId)
+
+        if (WingifyHitMapper.trackIfWingifyEvent(visitor, hit)) {
+            return
+        }
+
         configManager.trackingManager?.let { trackingManager ->
-            hit.withVisitorIds(visitor.visitorId, visitor.anonymousId)
             trackingManager.addHit(hit)
             if (hit !is TroubleShooting)
                 sendTroubleShootingHit(TroubleShooting.Factory.VISITOR_SEND_HIT, hit)
@@ -331,6 +558,7 @@ open class DefaultStrategy(visitor: VisitorDelegate) : VisitorStrategy(visitor) 
     override fun setConsent(hasConsented: Boolean) {
         visitor.hasConsented = hasConsented
         if (!visitor.hasConsented) {
+            clearWingifyStores()
             visitor.getStrategy().flushVisitorCache()
             visitor.getStrategy().flushHitCache()
         }
