@@ -352,11 +352,11 @@ class FlagshipTestsVisitor : AFlagshipTest() {
         if (!syncLatch.await(500, TimeUnit.MILLISECONDS))
             throw Exception("Timeout")
 
-        assert(visitor.getFlag("wrong").value("value", false) == "value")
+        assert(visitor.getFlag("wrong").value("value", visitorExposed = false) == "value")
         assert(visitor.getFlag("isref").value(8, false) == 8)
         assert(visitor.delegate.flags.size == 8)
         assert(visitor.getFlag("wrong_json").value(JSONObject(), false).toString() == JSONObject().toString())
-        Assert.assertNull(visitor.getFlag("null").value(null as String?, false))
+        Assert.assertNull(visitor.getFlag("null").value(null as String?, visitorExposed = false))
         assert(visitor.getFlag("featureEnabled").value(defaultValue = true, visitorExposed = false) == false)
 
         val release = visitor.getFlag("release")
@@ -506,9 +506,9 @@ class FlagshipTestsVisitor : AFlagshipTest() {
             visitor.fetchFlags().join()
         }
         assert(visitor.getFlag("featureEnabled").value(defaultValue = false, visitorExposed = false) == true)
-        assert(visitor.getFlag("visitorIdColor").value("", false)!!.isNotEmpty())
-        assert(visitor.getFlag("title").value("", false)!!.isNotEmpty())
-        assert(visitor.getFlag("target").value("default", false) == "is not")
+        assert(visitor.getFlag("visitorIdColor").value("", visitorExposed = false)!!.isNotEmpty())
+        assert(visitor.getFlag("title").value("", visitorExposed = false)!!.isNotEmpty())
+        assert(visitor.getFlag("target").value("default", visitorExposed = false) == "is not")
         Thread.sleep(250)
         FlagshipTestsHelper.interceptor().calls(ARIANE_URL)?.let { calls ->
             assert(calls.size == 1)

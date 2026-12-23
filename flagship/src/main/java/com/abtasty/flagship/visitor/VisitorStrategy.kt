@@ -64,7 +64,8 @@ abstract class VisitorStrategy(var visitor: VisitorDelegate) : IVisitor {
         key: String,
         defaultValue: T?,
         valueConsumedTimestamp: Long,
-        visitorExposed: Boolean
+        visitorExposed: Boolean,
+        variableKey: String? = null
     ): T?
 
     abstract fun getVisitorFlagMetadata(key: String): FlagMetadata?

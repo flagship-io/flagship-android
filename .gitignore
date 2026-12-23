@@ -15,6 +15,7 @@ build/
 FlagshipDemo.iml
 keystore.properties
 local.properties
+secrets.properties
 .idea/
 .gradle/
 *.apk

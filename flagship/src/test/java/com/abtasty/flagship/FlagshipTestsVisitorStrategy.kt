@@ -164,7 +164,7 @@ class FlagshipTestsVisitorStrategy: AFlagshipTest() {
         flag1.visitorExposed()//0 flag json is not fetched yet
         visitor.sendHit(Screen("Unit test"))//0
 //        Assert.assertEquals(6, logLatch.count)
-        assert(visitor.getFlag("target").value("default", true) == "default")//0 value() is ignored so no exposition
+        assert(visitor.getFlag("target").value("default", visitorExposed = true) == "default")//0 value() is ignored so no exposition
         assert(
             visitor.getFlag("target").metadata().toJson().toString() == FlagMetadata.EmptyFlagMetadata()
                 .toJson().toString() //0

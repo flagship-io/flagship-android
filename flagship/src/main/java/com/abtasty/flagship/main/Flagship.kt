@@ -11,6 +11,8 @@ import com.abtasty.flagship.utils.FlagshipLogManager
 import com.abtasty.flagship.utils.LogManager
 import com.abtasty.flagship.utils.Utils
 import com.abtasty.flagship.visitor.Visitor
+import com.abtasty.flagship.wingify.WingifyInitCoordinator
+import com.wingify.models.user.WingifyInitOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,9 +102,17 @@ object Flagship {
      * @param envId  : Environment id provided by Flagship.
      * @param apiKey : Secure api key provided by Flagship.
      * @param config : SDK configuration. @see FlagshipConfig
+     * @param wingifyInitOptions : Optional Wingify FME init options. When set, Wingify is initialized alongside ABTasty.
      */
     @JvmStatic
-    fun start(application: Application, envId: String, apiKey: String, config: FlagshipConfig<*>) =
+    @JvmOverloads
+    fun start(
+        application: Application,
+        envId: String,
+        apiKey: String,
+        config: FlagshipConfig<*>,
+        wingifyInitOptions: WingifyInitOptions? = null
+    ) =
         mainCoroutineScope().async {
             try {
                 stop().await()
@@ -126,6 +136,12 @@ object Flagship {
                         FlagshipLogManager.Tag.INITIALIZATION, LogManager.Level.ERROR,
                         FlagshipConstants.Errors.INITIALIZATION_PARAM_ERROR
                     )
+                }
+                if (wingifyInitOptions != null) {
+                    if (wingifyInitOptions.context == null) {
+                        wingifyInitOptions.context = application
+                    }
+                    WingifyInitCoordinator.initialize(wingifyInitOptions)
                 }
                 readinessLatch.countDown()
             } catch (e: Exception) {
@@ -227,6 +243,7 @@ object Flagship {
                 singleVisitorInstance = null
                 deviceContext.clear()
                 configManager.stop()
+                WingifyInitCoordinator.reset()
                 status = FlagshipStatus.NOT_INITIALIZED
                 if (flagshipCoroutineScope.isActive)
                     flagshipCoroutineScope.cancel()

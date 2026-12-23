@@ -1,5 +1,6 @@
 package com.abtasty.flagshipqa.ui.dashboard
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +10,7 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
+import com.abtasty.flagshipqa.MainActivity3
 import com.abtasty.flagshipqa.databinding.FragmentConfigBinding
 import org.json.JSONObject
 
@@ -83,6 +85,10 @@ class ConfigFragment : Fragment() {
             dashboardViewModel.pollingIntervalUnit.value = binding.spinnerPolling.selectedItem.toString()
             dashboardViewModel.saveLastConf()
             startFlagship()
+        }
+
+        binding.dualSdkE2e.setOnClickListener {
+            startActivity(Intent(requireContext(), MainActivity3::class.java))
         }
 
         binding.add.setOnClickListener { v ->

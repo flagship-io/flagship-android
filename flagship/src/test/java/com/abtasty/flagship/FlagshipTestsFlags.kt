@@ -71,8 +71,8 @@ class FlagshipTestsFlags : AFlagshipTest() {
         }
         val rank_plus = visitor.getFlag("rank_plus")
         val rank_plus2 = visitor.getFlag("rank_plus")
-        Assert.assertEquals("a", rank_plus.value("a",false)) // no activate
-        Assert.assertNull(rank_plus2.value(null as String?, false)) // no activate
+        Assert.assertEquals("a", rank_plus.value("a", visitorExposed = false)) // no activate
+        Assert.assertNull(rank_plus2.value(null as String?, visitorExposed = false)) // no activate
         Assert.assertTrue(rank_plus.exists())
         Assert.assertEquals("brjjpk7734cg0sl5llll", rank_plus.metadata().campaignId)
         Assert.assertEquals("brjjpk7734cg0sl5mmmm", rank_plus.metadata().variationGroupId)
@@ -85,7 +85,7 @@ class FlagshipTestsFlags : AFlagshipTest() {
         Assert.assertEquals(true, rank_plus.metadata().exists())
         Assert.assertEquals(10, rank_plus.metadata().toJson().length())
         val do_not_exists = visitor.getFlag("do_not_exists")
-        Assert.assertEquals("a", do_not_exists.value( "a", false)) // no activate
+        Assert.assertEquals("a", do_not_exists.value("a", visitorExposed = false)) // no activate
         Assert.assertFalse(do_not_exists.exists())
         Assert.assertEquals("", do_not_exists.metadata().campaignId)
         Assert.assertEquals("", do_not_exists.metadata().variationGroupId)
@@ -98,13 +98,13 @@ class FlagshipTestsFlags : AFlagshipTest() {
         Assert.assertEquals(false, do_not_exists.metadata().exists())
         Assert.assertEquals(0, do_not_exists.metadata().toJson().length())
 
-        Assert.assertEquals("a", visitor.getFlag("rank").value("a", true)) // no activate
+        Assert.assertEquals("a", visitor.getFlag("rank").value("a", visitorExposed = true)) // no activate
         val v1 =  visitor.getFlag("rank").value(null as Int?, true)// activate
         Assert.assertEquals(81111, v1)
         runBlocking {
             delay(100)
         }
-        Assert.assertNull(visitor.getFlag("null").value(null as String?, true)) // no activate
+        Assert.assertNull(visitor.getFlag("null").value(null as String?, visitorExposed = true)) // no activate
         val f1 = visitor.getFlag("rank")
         val t = f1.value(null as Int?, false)
 
@@ -333,7 +333,7 @@ class FlagshipTestsFlags : AFlagshipTest() {
             }
             assertEquals(-1,  flagCollection["string"].value(-1, false))
 
-            assertEquals("default", flagCollection["lsdfhelz"].value("default", false))
+            assertEquals("default", flagCollection["lsdfhelz"].value("default", visitorExposed = false))
             assertFalse(flagCollection["lsdfhelz"].exists())
             assertTrue(flagCollection.get("featureEnabled").exists())
 
@@ -440,7 +440,7 @@ class FlagshipTestsFlags : AFlagshipTest() {
 
             flagCollection["json"].value(JSONObject(), false)
             delay(200)
-            flagCollection["target"].value("default", false)
+            flagCollection["target"].value("default", visitorExposed = false)
             flagCollection.exposeAll()
 
             delay(200)

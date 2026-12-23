@@ -1433,7 +1433,7 @@ class FlagshipTestsHits : AFlagshipTest() {
 
             delay(300)
             val flagIsRef = visitor.getFlag("isref")
-            val flagIsRefValue = flagIsRef.value("default", false)
+            val flagIsRefValue = flagIsRef.value("default", visitorExposed = false)
             flagIsRef.visitorExposed() //1 TBS activate, // 1 TBS ERROR ACTIVATE
 
             delay(300)
@@ -1557,7 +1557,7 @@ class FlagshipTestsHits : AFlagshipTest() {
 
             val notExistingFlag = visitor.getFlag("DOESNT_EXIST")
             delay(20)
-            val notExistingFlagValue = notExistingFlag.value("default", false) //1 ts warning: do not exists
+            val notExistingFlagValue = notExistingFlag.value("default", visitorExposed = false) //1 ts warning: do not exists
             delay(20)
             notExistingFlag.visitorExposed() //1 ts warning: do not exists
             delay(20)

@@ -41,16 +41,49 @@ class Flag(
 
 
     /**
-     * Return the current value for this flag or return default value if the flag doesn't exist or if the current value and defaultValue types are different.
+     * Return the flag value, or [defaultValue] when missing or type-mismatched.
      *
-     * @param defaultValue Fallback value for this Flag when it does not exist in Flagship.
-     * @param visitorExposed Tells Flagship the user have been exposed and have seen this flag. This will increment the visits for the current variation
-     * on your campaign reporting. Default value is true. If needed it is possible to set this param to false and call userExposed() afterward when the user sees it.
+     * AB Tasty / single-value Wingify: `value("default")`, `value(false)`.
+     * Defer exposure without reading a Wingify variable: `value("default", visitorExposed = false)`.
+     *
+     * @param defaultValue Fallback when the flag does not exist or types do not match.
+     * @param visitorExposed When true, records exposure for reporting (default true).
      */
-    inline fun <reified T: Any?> value(defaultValue: T?, visitorExposed: Boolean = true): T? {
+    inline fun <reified T: Any?> value(
+        defaultValue: T?,
+        visitorExposed: Boolean = true
+    ): T? = readValue(defaultValue, visitorExposed, "")
+
+    /**
+     * Wingify variable lookup — iOS `value(Value:defaultValue:)` / Node: `value("cta", "Buy now")`.
+     * On AB Tasty flags the [variableKey] is ignored (primary campaign value only).
+     *
+     * Wingify boolean variable: `value("whole", false)`.
+     *
+     * `value("text", false)` is ambiguous in Kotlin (default vs variable key); always name
+     * [visitorExposed] when the second argument is exposure control, e.g. `value("text", visitorExposed = false)`.
+     */
+    inline fun <reified T : Any?> value(
+        variableKey: String,
+        defaultValue: T?,
+        visitorExposed: Boolean = true
+    ): T? = readValue(defaultValue, visitorExposed, variableKey)
+
+    @PublishedApi
+    internal inline fun <reified T : Any?> readValue(
+        defaultValue: T?,
+        visitorExposed: Boolean,
+        variableKey: String
+    ): T? {
         this.defaultValue = defaultValue
         this.valueConsumedTimestamp = System.currentTimeMillis()
-        val value = visitor.getStrategy().getVisitorFlagValue(key, defaultValue, valueConsumedTimestamp, visitorExposed)
+        val value = visitor.getStrategy().getVisitorFlagValue(
+            key,
+            defaultValue,
+            valueConsumedTimestamp,
+            visitorExposed,
+            variableKey
+        )
         return value as T?
     }
 
